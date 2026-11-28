@@ -2,17 +2,17 @@
 
 # Toss
 
-A small file-sharing app: upload a file, pick how long it should stay online, and share a link. No sign-up, no accounts, no file bytes through the API.
+A small file-sharing app: upload a file, several files or a folder, pick how long it should stay online, and share a link. No sign-up, no accounts, no file bytes through the API.
 
 Built as a TypeScript monorepo to practice real-world patterns—presigned object storage, Redis-backed lifecycle, multipart uploads, and a split web/API deployment.
 
 ## What it does
 
-Someone lands on the home page, drops a file (up to 2 GB), and chooses **24 hours** or **7 days** retention. The app uploads the file, then sends them to a download page—the same page recipients see when they open the share link.
+Someone lands on the home page, drops a file, several files or a folder (up to 2 GB in total), and chooses **24 hours** or **7 days** retention. The app uploads it, then sends them to a download page—the same page recipients see when they open the share link.
 
 Recipients get a simple page with the file name, size, and time left. They click **Download** to fetch the file; nothing auto-downloads on page load. When retention ends, the file and its metadata are removed automatically.
 
-One upload = one share link. Upload again if you want another link.
+One upload = one share link. Upload again if you want another link. Several files or a folder go up as a single zip that keeps the folder structure; one file on its own is uploaded as it is.
 
 ## How it works (high level)
 
@@ -46,6 +46,7 @@ These are the parts worth calling out if you are evaluating the codebase:
 |------|----------|
 | **Upload path** | Browser uploads directly to object storage via presigned URLs; the API stays out of the data plane |
 | **Large files** | Multipart S3 uploads for files > 8 MB (8 MB parts, 4 concurrent); smaller files use a single PUT |
+| **Multiple files and folders** | The browser builds one stored (uncompressed) zip out of references to the picked files, so nothing is copied into memory and the API still sees one object per share |
 | **Lifecycle** | Redis holds share metadata and an expiry index; a keyspace listener plus a sweeper fallback delete bucket objects when retention ends |
 | **Abandoned uploads** | Pending shares expire after one hour so half-finished uploads do not linger in storage |
 | **Downloads** | Presigned GET URLs are minted only when the user clicks Download (short TTL), not when the page loads |

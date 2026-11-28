@@ -1,12 +1,16 @@
 # Toss
 
-Anonymous file transfers: upload a file, pick how long it lives (24 hours or 7 days), get a shareable link. No accounts or authentication.
+Anonymous file transfers: upload a file, several files or a folder, pick how long it lives (24 hours or 7 days), get a shareable link. No accounts or authentication.
 
 ## Language
 
 **Share**:
-A single uploaded file exposed at one public link until its retention period ends.
+One object in storage exposed at one public link until its retention period ends. It is either the file that was uploaded as it is, or an **Archive** of everything that was picked together.
 _Avoid_: Send, package (product name is Toss; domain object remains **Share**)
+
+**Archive**:
+The zip file the **Web app** builds in the browser when the uploader picks more than one file, or a folder. It keeps the folder structure and is stored (uncompressed), so its size is known before anything is read. A single loose file is never wrapped in an Archive.
+_Avoid_: Bundle, package
 
 **Share link**:
 The public URL for a Share, identified by a CUID in the path.
@@ -17,7 +21,7 @@ How long a Share stays available before it is deleted. Exactly two options: 24 h
 _Avoid_: TTL, expiry (use in code; prefer Retention in product language)
 
 **Size limit**:
-Maximum file size per Share. Fixed at 2 GB; enforced when creating a Share, before presigned upload.
+Maximum size of the object a Share holds: the single file, or the whole **Archive**. Fixed at 2 GB; enforced when creating a Share, before presigned upload.
 _Avoid_: Quota, cap (fine in API errors)
 
 **API**:
@@ -66,7 +70,8 @@ _Avoid_: Revoke, unpublish
 
 ## Relationships
 
-- One **Share** has exactly one **Share link** and one file in object storage
+- One **Share** has exactly one **Share link** and one object in object storage (a file or an **Archive**)
+- An **Archive** is built by the **Web app** before the Share is created; the **API** and the **Download page** treat it like any other file
 - **Upload** is presigned: the API mints the URL and records metadata; the browser PUTs to the bucket
 - **Expiry** removes both Redis metadata and the bucket object via the **Expiry worker**
 - Opening a **Share link** goes to the **Download page** in the web app, not a raw file redirect
@@ -77,7 +82,7 @@ _Avoid_: Revoke, unpublish
 ## Example dialogue
 
 > **Dev:** "User uploads two files in one go — one link or two?"
-> **Domain expert:** "One file, one Share link. They upload again if they want another link."
+> **Domain expert:** "One link. The browser zips them into one Archive, so the Share still holds a single object. A single file goes up as it is."
 >
 > **Dev:** "Should the link start downloading immediately?"
 > **Domain expert:** "No—show a simple page with the file name and a Download button. If it's expired, say so clearly."
@@ -91,8 +96,9 @@ _Avoid_: Revoke, unpublish
 
 ## Resolved decisions
 
-- One file per **Share**; a new upload always means a new **Share link**
-- Each Share’s file must be ≤ **Size limit** (2 GB)
+- One object per **Share**; a new upload always means a new **Share link**
+- Several files or a folder become one **Archive**, built in the browser, so the **API** never sees more than one object per Share
+- Each Share’s object (file or **Archive**) must be ≤ **Size limit** (2 GB)
 - **Expiry worker**: keyspace notifications first; ZSET + interval sweeper if Railway Redis blocks `notify-keyspace-events`
 - Incomplete uploads use a short-lived pending key (e.g. 1 hour) so abandoned presigns do not fill the bucket
 - No upload rate limits in v1
